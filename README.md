@@ -1,10 +1,24 @@
-# AWP-1 (v0.1.0)
+# Glipher / AWP-1 (v0.1.0)
 
 **A deterministic 5-pass capability verifier and compact wire DSL for LLM agents.**
 
 AWP-1 lets an LLM emit a loop-free, multi-step execution plan in one turn—either as a **compact JSON plan** (zero migration friction) or as **AWP-1 wire syntax** (56–60% fewer output tokens)—and verifies every capability, register dependency, secret handle, and policy bound in `< 0.2 ms` before a single side effect runs.
 
 > **Status: Experimental v0.1.** This repo contains the v1.0.1 spec, a zero-dependency Python reference verifier & 1:1 emoji audit projector, a 100%-parity in-browser JS verifier, a deterministic fuzzer, and reproducible cross-provider `N = 30` benchmarks (`gemini-3.5-flash-lite` & `claude-haiku-5-5`, 120 live calls with raw CSV/JSONL traces). No hosted SaaS, no pricing tiers—looking for adversarial edge cases and developer feedback on what breaks.
+
+---
+
+## Origin Story & Vision
+
+**How this started:** Glipher started out of pure curiosity when the programming language **Blood** was released. While brainstorming with Gemini, I asked a thought-experiment question: *"Could you build a programming language out of emojis?"* I have no formal programming background, yet exploring that question iteratively led to something concrete: a deterministic 5-pass capability verifier, a compact wire DSL (`AWP-1`), and a reversible 1:1 visual emoji projection.
+
+Honestly, it is still an open question for me what the ultimate real-world application will be—but the versatility of the concept is intriguing enough to explore in the open.
+
+**The vision (four directions worth exploring):**
+1. **A fast, safe, efficient language for AI agents:** Compact on the wire, statically checked in `< 0.2 ms`, and explicit about capabilities and bounds before any side effect runs.
+2. **Tiny specialized LLMs on edge devices:** A small, loop-free grammar (~56–60% shorter than JSON) that very small, purpose-trained models could run locally on everyday hardware and constrained devices.
+3. **Visual human oversight without code:** A 1:1 glyph-and-badge projection (`🔴T3-STAGE`) so humans can monitor and approve agent plans visually without reading raw code or JSON.
+4. **Accessibility beyond written code:** Exploring whether a visual, symbol-driven representation could lower barriers and open up programmable workflows for people with low literacy or illiteracy.
 
 ---
 

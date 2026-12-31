@@ -1,0 +1,50 @@
+"""AWP-1 v0.1.0 — Deterministic 5-pass capability verifier & dual JSON/wire protocol."""
+
+from .core import (
+    CAP_TOKENS,
+    GLYPHS,
+    IMPLICIT_OPS,
+    OPCODES,
+    REG_GLYPHS,
+    REGS,
+    TIERS,
+    Stmt,
+    VerifiedFrame,
+    VerifyError,
+    emit_canonical_wire,
+    parse_json_plan,
+    parse_wire,
+    project_badge,
+    project_lines,
+    unproject_lines,
+    verify,
+    verify_ast,
+    verify_json,
+    verify_wire,
+)
+
+__version__ = "0.1.0"
+
+__all__ = [
+    "__version__",
+    "CAP_TOKENS",
+    "GLYPHS",
+    "IMPLICIT_OPS",
+    "OPCODES",
+    "REG_GLYPHS",
+    "REGS",
+    "TIERS",
+    "Stmt",
+    "VerifiedFrame",
+    "VerifyError",
+    "emit_canonical_wire",
+    "parse_json_plan",
+    "parse_wire",
+    "project_badge",
+    "project_lines",
+    "unproject_lines",
+    "verify",
+    "verify_ast",
+    "verify_json",
+    "verify_wire",
+]

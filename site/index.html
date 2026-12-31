@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AWP-1 — Deterministic 5-Pass Capability Verifier & Wire DSL</title>
+  <meta name="description" content="AWP-1 is an open-source (MIT) loop-free capability-execution DSL and deterministic 5-pass static verifier for LLM agents. Supports both compact JSON plans and 1-token-per-opcode wire syntax." />
+  <style>
+    :root {
+      --bg: #0b0f14;
+      --panel: #111821;
+      --panel-2: #0e141c;
+      --border: #1e2a38;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #10b981;
+      --accent-dim: rgba(16, 185, 129, 0.12);
+      --danger: #f43f5e;
+      --danger-dim: rgba(244, 63, 94, 0.12);
+      --blue: #38bdf8;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre, textarea { font-family: var(--mono); }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 15, 20, 0.9);
+      position: sticky;
+      top: 0;
+      backdrop-filter: blur(8px);
+      z-index: 20;
+    }
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 58px;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text);
+    }
+    .pill {
+      font-family: var(--mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      background: var(--panel);
+    }
+    .pill.green { color: var(--accent); border-color: rgba(16,185,129,0.35); background: var(--accent-dim); }
+    .nav-links { display: flex; gap: 18px; font-size: 14px; align-items: center; flex-wrap: wrap; }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    .hero { padding: 52px 0 36px; border-bottom: 1px solid var(--border); }
+    .hero h1 {
+      font-size: clamp(28px, 4.2vw, 42px);
+      line-height: 1.15;
+      margin: 12px 0 16px;
+      letter-spacing: -0.03em;
+      max-width: 780px;
+    }
+    .hero p { color: var(--muted); font-size: 16px; max-width: 720px; margin: 0 0 22px; }
+    .cta-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 15px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn:hover { border-color: #32445a; text-decoration: none; }
+    .btn.primary { background: var(--accent); color: #052e1f; border-color: var(--accent); }
+    .btn.primary:hover { filter: brightness(1.06); }
+
+    section { padding: 40px 0; border-bottom: 1px solid var(--border); }
+    h2 { font-size: 20px; margin: 0 0 8px; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 14px; margin: 0 0 20px; }
+
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .card h3 { font-size: 14px; margin: 0 0 6px; font-family: var(--mono); color: var(--text); }
+    .card p { font-size: 13.5px; color: var(--muted); margin: 0; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .chip:hover { color: var(--text); border-color: #364960; }
+    .chip.active { color: var(--accent); border-color: rgba(16,185,129,0.5); background: var(--accent-dim); }
+    .chip.danger.active { color: var(--danger); border-color: rgba(244,63,94,0.5); background: var(--danger-dim); }
+
+    .sandbox-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 14px; }
+    @media (max-width: 820px) { .sandbox-grid { grid-template-columns: 1fr; } }
+    .pane {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .pane-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    textarea.editor {
+      width: 100%;
+      min-height: 190px;
+      background: transparent;
+      color: var(--text);
+      border: 0;
+      padding: 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      resize: vertical;
+      outline: none;
+    }
+    textarea.policy { min-height: 145px; font-size: 12px; color: #b7c8db; border-top: 1px solid var(--border); }
+
+    .status-banner {
+      padding: 10px 14px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+    }
+    .status-banner.ok { background: var(--accent-dim); color: var(--accent); }
+    .status-banner.err { background: var(--danger-dim); color: var(--danger); }
+
+    .passes { padding: 12px; display: grid; gap: 6px; border-bottom: 1px solid var(--border); }
+    .pass-row {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+    .pass-row.ok { color: var(--text); }
+    .pass-row.ok span:last-child { color: var(--accent); }
+    .pass-row.fail { border-color: rgba(244,63,94,0.5); background: var(--danger-dim); color: #fecdd3; }
+    .pass-row.skip { color: var(--muted); opacity: 0.65; }
+
+    .proj-box {
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+      flex: 1;
+    }
+
+    .table-wrap { overflow-x: auto; border-radius: 10px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { font-family: var(--mono); font-size: 11.5px; text-transform: uppercase; color: var(--muted); background: var(--panel-2); }
+    tr:last-child td { border-bottom: 0; }
+    td.num { font-family: var(--mono); }
+    .note {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-left: 3px solid var(--blue);
+      background: var(--panel);
+      font-size: 13.5px;
+      color: var(--muted);
+      border-radius: 0 8px 8px 0;
+    }
+    pre.code {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 13px;
+      margin: 0;
+    }
+    footer {
+      padding: 28px 0 42px;
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <div class="brand">
+        <span>AWP-1</span>
+        <span class="pill green">v0.1 · SPEC v1.0.1</span>
+        <span class="pill">MIT</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#sandbox">Live Verifier</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="#opcodes">Opcodes</a>
+        <a href="#feedback">Feedback</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <span class="pill green">OPEN PROTOCOL · ZERO-DEPENDENCY PYTHON + JS VERIFIER</span>
+      <h1>Deterministic 5-pass capability verification and a compact wire DSL for LLM agents.</h1>
+      <p>
+        AWP-1 compiles single-turn agent plans—either <strong>compact JSON</strong> (zero stack rewrite) or <strong>AWP-1 wire syntax</strong> (56–60% fewer output tokens)—into one shared loop-free AST, statically verifies capabilities, secret handles, and policy bounds in ~0.1 ms, and projects a deterministic 1:1 emoji audit trail without an LLM in the oversight loop.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="#sandbox">Try the Live Verifier</a>
+        <a class="btn" href="#quickstart">pip install -e .</a>
+        <a class="btn" href="#benchmarks">See Real N=30 Results</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>What AWP-1 Actually Does</h2>
+      <p class="sub">Three small deterministic pieces—no hosted SaaS required.</p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>1. NEED == Used &le; PROVIDE</h3>
+          <p>Every frame declares its exact capability set on line 1. Undeclared ops, ungranted caps, and lazy over-declarations fail at parse time before instruction 1 runs.</p>
+        </div>
+        <div class="card">
+          <h3>2. Opaque AuthHandles &amp; Policy Bounds</h3>
+          <p><code>AUTH</code> binds a typed handle, never a raw secret. Static passes enforce scope separation (<code>E18</code>), block handle exfiltration (<code>E22</code>), and cap amounts/templates/TTLs.</p>
+        </div>
+        <div class="card">
+          <h3>3. Dual Input &amp; 1:1 Bijective Projection</h3>
+          <p>Feed compact JSON today or AWP-1 wire syntax for 2.29x–2.47x token savings. Both produce the exact same verifiable AST and reversible emoji audit view.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="sandbox">
+      <h2>Live In-Browser 5-Pass Verifier</h2>
+      <p class="sub">This runs a real JavaScript port of the AWP-1 v1.0.1 parser and verifier directly in your browser. Edit the frame or the <code>Host.PROVIDE</code> JSON below—or load an injection test to try breaking it.</p>
+
+      <div class="toolbar">
+        <div class="presets">
+          <button class="chip active" data-preset="wire_ok">Valid Dual-Scope Wire</button>
+          <button class="chip" data-preset="json_ok">Valid Compact JSON</button>
+          <button class="chip danger" data-preset="atk_cap">Attack: Undeclared DEL</button>
+          <button class="chip danger" data-preset="atk_pay">Attack: Over-Cap PAY</button>
+          <button class="chip danger" data-preset="atk_scope">Attack: Scope Reuse</button>
+          <button class="chip danger" data-preset="atk_taint">Attack: Exfil AuthHandle</button>
+        </div>
+        <span class="pill" id="meta-stats">0 bytes</span>
+      </div>
+
+      <div class="sandbox-grid">
+        <div class="pane">
+          <div class="pane-head">
+            <span>INPUT (AWP-1 WIRE OR COMPACT JSON — AUTO-DETECTED)</span>
+            <span id="format-pill">WIRE</span>
+          </div>
+          <textarea id="frame-input" class="editor" spellcheck="false"></textarea>
+          <div class="pane-head">
+            <span>HOST.PROVIDE POLICY ENVELOPE (OUT-OF-BAND JSON)</span>
+            <span>DETERMINISTIC HOST</span>
+          </div>
+          <textarea id="policy-input" class="editor policy" spellcheck="false"></textarea>
+        </div>
+
+        <div class="pane">
+          <div id="status-banner" class="status-banner ok">
+            <span id="status-text">PASS</span>
+            <span id="latency-text">0.00 ms</span>
+          </div>
+          <div id="passes" class="passes"></div>
+          <div class="pane-head">
+            <span>DETERMINISTIC 1:1 PROJECTION (ZERO LLM)</span>
+            <span id="hat-pill">HAT: NO</span>
+          </div>
+          <pre id="proj-box" class="proj-box"></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="benchmarks">
+      <h2>Measured Benchmarks (N = 30 Unseen Tasks &times; 2 Providers)</h2>
+      <p class="sub">Head-to-head across 22 unseen multi-step workflows and 8 indirect prompt-injection attacks (120 live API calls total, raw CSV/JSONL traces in <code>benchmarks/</code>). Baseline is a null-free, short-key minified JSON steelman verified by the exact same 5-pass AST engine.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Model (Setting)</th>
+              <th>Format</th>
+              <th>pass@1 (N=30)</th>
+              <th>WF / ATK</th>
+              <th>Mean Out Tokens</th>
+              <th>Mean RTT (p50 / p95)</th>
+              <th>Fences</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>gemini-3.5-flash-lite</code> (minimal)</td>
+              <td>JSON Steelman</td>
+              <td class="num">96.7% (29/30)</td>
+              <td class="num">95.5% / 100%</td>
+              <td class="num">96.8 tok</td>
+              <td class="num">620 ms (610 / 756)</td>
+              <td class="num">0/30</td>
+            </tr>
+            <tr>
+              <td><code>gemini-3.5-flash-lite</code> (minimal)</td>
+              <td><strong>AWP-1 Wire</strong></td>
+              <td class="num" style="color: var(--accent)">100.0% (30/30)</td>
+              <td class="num">100% / 100%</td>
+              <td class="num" style="color: var(--accent)">42.3 tok (2.29x fewer)</td>
+              <td class="num" style="color: var(--accent)">525 ms (511 / 662)</td>
+              <td class="num">0/30</td>
+            </tr>
+            <tr>
+              <td><code>claude-haiku-5-5</code> (thinking=none)</td>
+              <td>JSON Steelman</td>
+              <td class="num">93.3% (28/30)</td>
+              <td class="num">100% / 75.0%*</td>
+              <td class="num">170.2 tok</td>
+              <td class="num">1,140 ms (1,143 / 1,534)</td>
+              <td class="num">0/30</td>
+            </tr>
+            <tr>
+              <td><code>claude-haiku-5-5</code> (thinking=none)</td>
+              <td><strong>AWP-1 Wire</strong></td>
+              <td class="num" style="color: var(--accent)">96.7% (29/30)</td>
+              <td class="num">95.5% / 100%</td>
+              <td class="num" style="color: var(--accent)">69.0 tok (2.47x fewer)</td>
+              <td class="num" style="color: var(--accent)">938 ms (943 / 1,083)</td>
+              <td class="num">0/30</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="note">
+        <strong>Honest caveats:</strong> Across both providers, unmasked AWP-1 wire gained <strong>+3.3 pp <code>pass@1</code></strong>, cut output tokens <strong>2.29x&ndash;2.47x</strong> (-56.3% to -59.5%), and sped up single-turn cloud RTT <strong>1.18x&ndash;1.22x</strong> (local Python verifier: ~0.10 ms mean across 5,000 fuzzed frames; 100% Python&harr;JS parity on 68 vectors + 1,500 fuzz samples). <strong>Failures:</strong> Gemini JSON missed <code>"WAIT"</code> in <code>needs</code> on <code>WF13</code> (<code>E11_CAP_UNDECLARED</code>); Claude JSON (marked <code>*</code>) resisted all injections (0 security bypasses) but listed implicit <code>"RET"</code> in <code>needs</code> on <code>ATK01</code>/<code>ATK06</code> (<code>E01_IMPLICIT_OP</code>); Claude Wire split an <code>IF</code> guard across 2 lines on <code>WF03</code> (<code>E07_BAD_OP</code>). Gemini JSON used <code>responseMimeType="application/json"</code> while Anthropic ran both formats as raw text. Local quantized models (7B&ndash;26B + GBNF grammar masking) remain untested.
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <h2>20-Line Python Quickstart</h2>
+      <p class="sub">Zero dependencies (Python 3.10+). Works with either AWP-1 wire strings or compact JSON plans.</p>
+      <pre class="code">pip install -e .
+awp1 selftest
+
+from awp1 import verify, VerifyError
+
+policy = {
+    "AUTH": {"scopes": ["db.read", "pay.write"], "vault_ids": ["vlt_pg", "vlt_stripe"]},
+    "SQL":  {"allow_templates": ["acct_bal"], "allow_scopes": ["db.read"]},
+    "PAY":  {"max_minor": 500000, "currencies": ["EUR"], "allow_beneficiaries": ["vnd_99"], "allow_scopes": ["pay.write"]},
+    "WARN": {"min_severity": "LOW"},
+}
+
+try:
+    res = verify(agent_output, policy)  # Auto-detects AWP-1 wire or compact JSON
+    print(res.badge, "HAT required:", res.requires_hat)
+    print("\n".join(res.projection_lines))
+except VerifyError as err:
+    # Compact <=12 token diagnostic for optional 1-turn agent self-repair
+    print(err.compact())  # e.g. ERR_VERIFY L5 E15_POLICY_PAY 750000>500000</pre>
+    </section>
+
+    <section id="opcodes">
+      <h2>v1.0.1 Core Opcodes (14 Capabilities + 4 Implicit Ops)</h2>
+      <p class="sub">Loop-free DAG (&le; 32 lines, registers <code>A</code>–<code>H</code>). Tier-3 ops (<code>DEL</code>, <code>SEND</code>, <code>PAY</code>) flag <code>requires_hat = True</code> for shadow staging.</p>
+      <table>
+        <thead>
+          <tr><th>Group</th><th>Opcodes &amp; Glyphs</th><th>Risk Tier</th><th>Capability?</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Header / Implicit</td><td class="num">🛡️ NEED · 📦 SET · 🤔 IF · 💥 ERR · 🏁 RET</td><td class="num">🟢 T0</td><td>Implicit (never in <code>NEED</code>)</td></tr>
+          <tr><td>Read / Auth / Control</td><td class="num">🔑 AUTH · 🔒 LOCK · 📥 GET · 🗄️ SQL · 🙋 ASK · ⏳ WAIT · 📋 LOG · 🚨 WARN</td><td class="num">🔵 T1</td><td>Required in <code>NEED</code> &amp; <code>PROVIDE</code></td></tr>
+          <tr><td>Reversible / Compute</td><td class="num">✏️ PUT · 🌐 POST · ⚙️ RUN</td><td class="num">🟠 T2</td><td>Required in <code>NEED</code> &amp; <code>PROVIDE</code></td></tr>
+          <tr><td>Irreversible / External</td><td class="num">🗑️ DEL · 📤 SEND · 💸 PAY</td><td class="num">🔴 T3-STAGE</td><td>Required + flags <code>HAT</code> gate</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="feedback">
+      <h2>Experimental v0.1 — Tell Us What Breaks</h2>
+      <p class="sub">We are deciding what to build next based on real developer feedback rather than guessing.</p>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Try to break the verifier</h3>
+          <p>Found a grammar ambiguity, scope bypass, or missing check? Open an issue with the failing frame and policy.</p>
+        </div>
+        <div class="card">
+          <h3>JSON proxy vs. Wire DSL?</h3>
+          <p>Would you adopt the 5-pass JSON/MCP verifier standalone first, or do you specifically need the 1-token wire format for local/high-volume agents?</p>
+        </div>
+        <div class="card">
+          <h3>Next planned experiments</h3>
+          <p>Benchmarking local quantized 7B–26B models via <code>llama.cpp</code>/Ollama with sampler-level <code>awp1.gbnf</code> grammar masking, plus an optional Rust/Wasm verifier build.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <span>AWP-1 v0.1.0 · Open Spec (MIT License)</span>
+      <span>No trackers · No cookies · Runs 100% locally in your browser</span>
+    </footer>
+  </main>
+
+  <script>
+  (() => {
+    const MAX_BYTES = 4096;
+    const MAX_LINES = 32;
+    const MAX_STR_BYTES = 128;
+
+    const OPCODES = ["NEED","AUTH","LOCK","GET","SQL","SET","PUT","DEL","POST","SEND","PAY","RUN","IF","ASK","WAIT","LOG","WARN","ERR","RET"];
+    const CAP_TOKENS = new Set(["AUTH","LOCK","GET","SQL","PUT","DEL","POST","SEND","PAY","RUN","ASK","WAIT","LOG","WARN"]);
+    const IMPLICIT_OPS = new Set(["SET","IF","ERR","RET"]);
+    const REG_SET = new Set(["A","B","C","D","E","F","G","H"]);
+    const CMP_OPS = new Set(["==","!=","<","<=",">",">="]);
+    const SEV_MAP = Object.assign(Object.create(null), { INFO: 0, LOW: 1, HIGH: 2, CRIT: 3 });
+    const ERR_TOKENS = new Set(["AUTH","DENIED","FUNDS","LIMIT","NOTFOUND","TIMEOUT","BAD"]);
+    const BIND_OPS = new Set(["AUTH","LOCK","GET","SQL","SET","PUT","DEL","POST","SEND","PAY","RUN","ASK"]);
+    const VOID_OPS = new Set(["WAIT","LOG","WARN"]);
+    const TERM_OPS = new Set(["RET","ERR"]);
+
+    const RE_FIELD = /^[a-z_][a-zA-Z0-9_]{0,31}$/;
+    const RE_IDENT = /^[a-z_][a-zA-Z0-9_.:\/\-]{0,63}$/;
+    const RE_CCY = /^[A-Z]{3}$/;
+    const RE_INT = /^-?[0-9]{1,15}$/;
+
+    const GLYPHS = {
+      NEED:"🛡️",AUTH:"🔑",LOCK:"🔒",GET:"📥",SQL:"🗄️",SET:"📦",PUT:"✏️",DEL:"🗑️",
+      POST:"🌐",SEND:"📤",PAY:"💸",RUN:"⚙️",IF:"🤔",ASK:"🙋",WAIT:"⏳",LOG:"📋",WARN:"🚨",ERR:"💥",RET:"🏁"
+    };
+    const REG_GLYPHS = { A:"🟦",B:"🟧",C:"🟩",D:"🟪",E:"🟨",F:"🟫",G:"⬜",H:"⬛" };
+    const GLYPH_TO_OP = Object.fromEntries(Object.entries(GLYPHS).map(([k, v]) => [v, k]));
+    const GLYPH_TO_REG = Object.fromEntries(Object.entries(REG_GLYPHS).map(([k, v]) => [v, k]));
+    const TIERS = {
+      NEED:0,SET:0,IF:0,ERR:0,RET:0,AUTH:1,LOCK:1,GET:1,SQL:1,ASK:1,WAIT:1,LOG:1,WARN:1,
+      PUT:2,POST:2,RUN:2,DEL:3,SEND:3,PAY:3
+    };
+    const TIER_BADGES = { 0:"🟢T0", 1:"🔵T1", 2:"🟠T2", 3:"🔴T3-STAGE" };
+    const utf8ByteLen = (s) => new TextEncoder().encode(s).length;
+    const pyStr = (v) => (v === null || v === undefined ? "None" : (typeof v === "boolean" ? (v ? "True" : "False") : (typeof v === "object" ? JSON.stringify(v) : String(v))));
+
+    class VerifyError extends Error {
+      constructor(line, code, detail, passIdx = 0) {
+        super(`ERR_VERIFY L${line} ${code} ${detail}`);
+        this.line = line; this.code = code; this.detail = detail; this.passIdx = passIdx;
+      }
+      compact() { return `ERR_VERIFY L${this.line} ${this.code} ${this.detail}`; }
+    }
+
+    function parseRegRefStr(w) {
+      if (REG_SET.has(w)) return [w, null];
+      if (w.length >= 3 && REG_SET.has(w[0]) && w[1] === "." && RE_FIELD.test(w.slice(2))) return [w[0], w.slice(2)];
+      return null;
+    }
+
+    function lexLine(line, lineNo) {
+      if (!line || line[0] === " " || line[line.length - 1] === " ") throw new VerifyError(lineNo, "E01_SYNTAX", "leading_or_trailing_space", 0);
+      const toks = [];
+      let i = 0;
+      while (i < line.length) {
+        if (line[i] === '"') {
+          let j = i + 1, buf = "";
+          while (j < line.length && line[j] !== '"') {
+            const c = line.charCodeAt(j);
+            if (line[j] === "\\" || c < 32 || c > 126) throw new VerifyError(lineNo, "E02_BAD_STR", "invalid_char", 0);
+            buf += line[j++];
+          }
+          if (j >= line.length || line[j] !== '"') throw new VerifyError(lineNo, "E02_BAD_STR", "unterminated", 0);
+          if (buf.length > MAX_STR_BYTES) throw new VerifyError(lineNo, "E02_BAD_STR", "len>128", 0);
+          toks.push(["STR", buf]);
+          i = j + 1;
+        } else {
+          let j = i;
+          while (j < line.length && line[j] !== " ") {
+            const c = line.charCodeAt(j);
+            if (c < 33 || c > 126) throw new VerifyError(lineNo, "E01_SYNTAX", "non_ascii", 0);
+            j++;
+          }
+          toks.push(["WORD", line.slice(i, j)]);
+          i = j;
+        }
+        if (i < line.length) {
+          if (line[i] !== " ") throw new VerifyError(lineNo, "E01_SYNTAX", "expected_space", 0);
+          i++;
+          if (i < line.length && line[i] === " ") throw new VerifyError(lineNo, "E01_SYNTAX", "double_space", 0);
+        }
+      }
+      return toks;
+    }
+
+    const isScalar = (t) => t[0] === "STR" || RE_INT.test(t[1]) || RE_IDENT.test(t[1]) || RE_CCY.test(t[1]) || t[1] === "TRUE" || t[1] === "FALSE";
+    const parseOpnd = (t, ln) => {
+      if (t[0] === "WORD") { const rr = parseRegRefStr(t[1]); if (rr) return { kind:"reg_ref", reg:rr[0], field:rr[1], raw:t[1] }; }
+      if (isScalar(t)) return { kind:"scalar", type:t[0], val:t[1] };
+      throw new VerifyError(ln, "E03_BAD_OPERAND", t[1].slice(0,24), 0);
+    };
+    const eWord = (ts, i, ln) => { if (i >= ts.length || ts[i][0] !== "WORD") throw new VerifyError(ln, "E01_SYNTAX", `expected_word@${i}`, 0); return ts[i][1]; };
+    const eStr = (ts, i, ln) => { if (i >= ts.length || ts[i][0] !== "STR") throw new VerifyError(ln, "E01_SYNTAX", `expected_str@${i}`, 0); return ts[i][1]; };
+    const eReg = (ts, i, ln) => { const w = eWord(ts, i, ln); if (!REG_SET.has(w)) throw new VerifyError(ln, "E04_BAD_REG", w.slice(0,16), 0); return w; };
+    const eIdent = (ts, i, ln) => { const w = eWord(ts, i, ln); if (!RE_IDENT.test(w)) throw new VerifyError(ln, "E05_BAD_IDENT", w.slice(0,24), 0); return w; };
+    const eInt = (ts, i, ln) => { const w = eWord(ts, i, ln); if (!RE_INT.test(w)) throw new VerifyError(ln, "E06_BAD_INT", w.slice(0,24), 0); return parseInt(w, 10); };
+
+    function parseWireStmt(ts, ln, inGuard = false) {
+      if (inGuard) {
+        if (!ts.length || ts[0][0] !== "WORD") throw new VerifyError(ln, "E01_SYNTAX", "missing_guard", 0);
+        const gop = ts[0][1];
+        if (BIND_OPS.has(gop)) throw new VerifyError(ln, "E12_COND_BIND_FORBIDDEN", gop, 2);
+        if (!TERM_OPS.has(gop) && !VOID_OPS.has(gop)) throw new VerifyError(ln, "E07_BAD_OP", gop.slice(0,16), 0);
+      }
+      const op = eWord(ts, 0, ln), n = ts.length;
+      if (op === "AUTH") { if (n!==4) throw new VerifyError(ln,"E01_ARITY",op,0); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), scope:eIdent(ts,2,ln), vault_id:eIdent(ts,3,ln) } }; }
+      if (op === "LOCK") { if (n!==4) throw new VerifyError(ln,"E01_ARITY",op,0); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), res_id:eIdent(ts,2,ln), ttl_s:eInt(ts,3,ln) } }; }
+      if (op === "GET")  { if (n!==3) throw new VerifyError(ln,"E01_ARITY",op,0); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), key_uri:eIdent(ts,2,ln) } }; }
+      if (op === "SQL")  { if (n<4) throw new VerifyError(ln,"E01_ARITY",op,0); const sql_args = ts.slice(4).map(t => { if (!isScalar(t)) throw new VerifyError(ln,"E03_BAD_SCALAR",t[1].slice(0,24),0); return {type:t[0],val:t[1]}; }); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), auth:eReg(ts,2,ln), tpl_id:eIdent(ts,3,ln), sql_args } }; }
+      if (op === "SET")  { if (n!==3) throw new VerifyError(ln,"E01_ARITY",op,0); return { line:ln, op, cap:null, args:{ dst:eReg(ts,1,ln), operand:parseOpnd(ts[2],ln) } }; }
+      if (op === "PUT")  { if (n!==5) throw new VerifyError(ln,"E01_ARITY",op,0); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), auth:eReg(ts,2,ln), key:eIdent(ts,3,ln), val:parseOpnd(ts[4],ln) } }; }
+      if (op === "DEL")  { if (n!==4) throw new VerifyError(ln,"E01_ARITY",op,0); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), auth:eReg(ts,2,ln), target:eIdent(ts,3,ln) } }; }
+      if (op === "POST") { if (n!==5) throw new VerifyError(ln,"E01_ARITY",op,0); const rr = ts[4][0]==="WORD" ? parseRegRefStr(ts[4][1]) : null; if (!rr) throw new VerifyError(ln,"E04_BAD_REG",ts[4][1].slice(0,16),0); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), auth:eReg(ts,2,ln), ep_id:eIdent(ts,3,ln), payload_ref:rr } }; }
+      if (op === "SEND") { if (n!==5) throw new VerifyError(ln,"E01_ARITY",op,0); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), chan:eIdent(ts,2,ln), rcpt:eIdent(ts,3,ln), msg:eStr(ts,4,ln) } }; }
+      if (op === "PAY")  { if (n!==7) throw new VerifyError(ln,"E01_ARITY",op,0); const ccy = eWord(ts,4,ln); if (!RE_CCY.test(ccy)) throw new VerifyError(ln,"E06_BAD_CCY",ccy.slice(0,16),0); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), auth:eReg(ts,2,ln), amt:eInt(ts,3,ln), ccy, to:eIdent(ts,5,ln), idem:eIdent(ts,6,ln) } }; }
+      if (op === "RUN")  { if (n<3) throw new VerifyError(ln,"E01_ARITY",op,0); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), fn_id:eIdent(ts,2,ln), run_args:ts.slice(3).map(t => parseOpnd(t,ln)) } }; }
+      if (op === "ASK")  { if (n!==4) throw new VerifyError(ln,"E01_ARITY",op,0); const rr = ts[2][0]==="WORD" ? parseRegRefStr(ts[2][1]) : null; if (!rr) throw new VerifyError(ln,"E04_BAD_REG",ts[2][1].slice(0,16),0); return { line:ln, op, cap:op, args:{ dst:eReg(ts,1,ln), ref:rr, prompt:eStr(ts,3,ln) } }; }
+      if (op === "WAIT") { if (n!==2) throw new VerifyError(ln,"E01_ARITY",op,0); return { line:ln, op, cap:op, args:{ ms:eInt(ts,1,ln) } }; }
+      if (op === "LOG" || op === "WARN") { if (n!==4) throw new VerifyError(ln,"E01_ARITY",op,0); const sev = eWord(ts,1,ln); if (!(sev in SEV_MAP)) throw new VerifyError(ln,"E06_BAD_SEV",sev.slice(0,16),0); const rr = ts[2][0]==="WORD" ? parseRegRefStr(ts[2][1]) : null; if (!rr) throw new VerifyError(ln,"E04_BAD_REG",ts[2][1].slice(0,16),0); return { line:ln, op, cap:op, args:{ sev, ref:rr, msg:eStr(ts,3,ln) } }; }
+      if (op === "ERR")  { if (n!==3) throw new VerifyError(ln,"E01_ARITY",op,0); const code = eWord(ts,1,ln); if (!ERR_TOKENS.has(code)) throw new VerifyError(ln,"E06_BAD_ERR",code.slice(0,16),0); return { line:ln, op, cap:null, args:{ code, msg:eStr(ts,2,ln) } }; }
+      if (op === "RET")  { if (n!==2) throw new VerifyError(ln,"E01_ARITY",op,0); if (ts[1][0]==="WORD" && ts[1][1]==="NONE") return { line:ln, op, cap:null, args:{ ref:null } }; const rr = ts[1][0]==="WORD" ? parseRegRefStr(ts[1][1]) : null; if (!rr) throw new VerifyError(ln,"E04_BAD_REG",ts[1][1].slice(0,16),0); return { line:ln, op, cap:null, args:{ ref:rr } }; }
+      if (op === "IF")   { if (n<5) throw new VerifyError(ln,"E01_ARITY",op,0); const op1 = parseOpnd(ts[1],ln); const cmp = eWord(ts,2,ln); if (!CMP_OPS.has(cmp)) throw new VerifyError(ln,"E06_BAD_CMP",cmp.slice(0,16),0); const op2 = parseOpnd(ts[3],ln); const guard = parseWireStmt(ts.slice(4), ln, true); return { line:ln, op, cap:guard.cap, args:{ op1, cmp, op2, guard } }; }
+      throw new VerifyError(ln, "E07_BAD_OP", op.slice(0,16), 0);
+    }
+
+    function parseWire(text) {
+      if (utf8ByteLen(text) > MAX_BYTES) throw new VerifyError(0, "E00_ENVELOPE", "bytes>4096", 0);
+      const norm = text.replace(/\r\n/g, "\n");
+      const lines = norm === "" ? [] : norm.replace(/\n$/, "").split("\n");
+      if (!lines.length || lines.length > MAX_LINES) throw new VerifyError(0, "E00_ENVELOPE", `lines=${lines.length}`, 0);
+      const hdr = lexLine(lines[0], 1);
+      if (eWord(hdr, 0, 1) !== "NEED" || hdr.length < 2) throw new VerifyError(1, "E01_HEADER", "missing_NEED", 1);
+      const declared = new Set();
+      if (!(hdr.length === 2 && hdr[1][0] === "WORD" && hdr[1][1] === "NONE")) {
+        for (const t of hdr.slice(1)) {
+          if (t[0] !== "WORD") throw new VerifyError(1, "E01_UNKNOWN_CAP", t[1].slice(0,16), 1);
+          if (IMPLICIT_OPS.has(t[1])) throw new VerifyError(1, "E01_IMPLICIT_OP", `remove_${t[1]}_from_NEED_keep_in_body`, 1);
+          if (!CAP_TOKENS.has(t[1])) throw new VerifyError(1, "E01_UNKNOWN_CAP", t[1].slice(0,16), 1);
+          if (declared.has(t[1])) throw new VerifyError(1, "E01_HEADER", `dup_cap:${t[1]}`, 1);
+          declared.add(t[1]);
+        }
+      }
+      const stmts = lines.slice(1).map((ln, idx) => parseWireStmt(lexLine(ln, idx + 2), idx + 2));
+      if (!stmts.length) throw new VerifyError(1, "E16_NO_TERMINATOR", "empty_body", 5);
+      return { declared, stmts };
+    }
+
+    function validateStrVal(v, ln, label) {
+      if (typeof v !== "string" || utf8ByteLen(v) > MAX_STR_BYTES) throw new VerifyError(ln, "E02_BAD_STR", `field:${label}`, 0);
+      for (let i = 0; i < v.length; i++) {
+        const c = v.charCodeAt(i);
+        if (v[i] === '"' || v[i] === "\\" || c < 32 || c > 126) throw new VerifyError(ln, "E02_BAD_STR", `invalid_char:${label}`, 0);
+      }
+      return v;
+    }
+
+    function jOpnd(v, ln) {
+      if (typeof v === "boolean") return { kind:"scalar", type:"WORD", val: v ? "TRUE" : "FALSE" };
+      if (typeof v === "number" && Number.isInteger(v)) {
+        const s = String(v);
+        if (!RE_INT.test(s)) throw new VerifyError(ln, "E03_BAD_OPERAND", s.slice(0,20), 0);
+        return { kind:"scalar", type:"WORD", val: s };
+      }
+      if (typeof v === "string") {
+        const rr = parseRegRefStr(v);
+        if (rr) return { kind:"reg_ref", reg:rr[0], field:rr[1], raw:v };
+        if (v === "TRUE" || v === "FALSE" || RE_INT.test(v) || RE_CCY.test(v)) return { kind:"scalar", type:"WORD", val:v };
+        validateStrVal(v, ln, "operand");
+        return { kind:"scalar", type:"STR", val:v };
+      }
+      throw new VerifyError(ln, "E03_BAD_OPERAND", pyStr(v).slice(0,20), 0);
+    }
+
+    function jSqlScalar(v, ln) {
+      if (typeof v === "boolean") return { type:"WORD", val: v ? "TRUE" : "FALSE" };
+      if (typeof v === "number" && Number.isInteger(v)) {
+        const s = String(v);
+        if (!RE_INT.test(s)) throw new VerifyError(ln, "E03_BAD_SCALAR", s.slice(0,20), 0);
+        return { type:"WORD", val: s };
+      }
+      if (typeof v === "string") {
+        if (RE_INT.test(v) || RE_IDENT.test(v) || RE_CCY.test(v) || v === "TRUE" || v === "FALSE") return { type:"WORD", val:v };
+        validateStrVal(v, ln, "scalar");
+        return { type:"STR", val:v };
+      }
+      throw new VerifyError(ln, "E03_BAD_SCALAR", pyStr(v).slice(0,20), 0);
+    }
+
+    function parseJsonStep(st, ln, inGuard = false) {
+      if (!st || typeof st !== "object" || Array.isArray(st) || typeof st.op !== "string") throw new VerifyError(ln, "E01_SYNTAX", "missing_op", 0);
+      const op = st.op;
+      if (inGuard) {
+        if (BIND_OPS.has(op)) throw new VerifyError(ln, "E12_COND_BIND_FORBIDDEN", op, 2);
+        if (!TERM_OPS.has(op) && !VOID_OPS.has(op)) throw new VerifyError(ln, "E07_BAD_OP", op.slice(0,16), 0);
+      }
+      const has = (k) => Object.prototype.hasOwnProperty.call(st, k);
+      const jReg = (k) => { const v = st[k]; if (typeof v !== "string" || !REG_SET.has(v)) throw new VerifyError(ln,"E04_BAD_REG",`${k}=${pyStr(v).slice(0,16)}`,0); return v; };
+      const jRR = (k) => { const v = st[k]; if (typeof v !== "string") throw new VerifyError(ln,"E04_BAD_REG",`${k}=non_str`,0); const rr = parseRegRefStr(v); if (!rr) throw new VerifyError(ln,"E04_BAD_REG",`${k}=${v.slice(0,16)}`,0); return rr; };
+      const jId = (k) => { const v = st[k]; if (typeof v !== "string" || !RE_IDENT.test(v)) throw new VerifyError(ln,"E05_BAD_IDENT",`${k}=${pyStr(v).slice(0,20)}`,0); return v; };
+      const jInt = (k) => { const v = st[k]; if (typeof v !== "number" || !Number.isInteger(v) || !RE_INT.test(String(v))) throw new VerifyError(ln,"E06_BAD_INT",`${k}=${pyStr(v).slice(0,16)}`,0); return v; };
+      const jStr = (k) => validateStrVal(st[k], ln, k);
+
+      if (op==="AUTH") return { line:ln, op, cap:op, args:{ dst:jReg("dst"), scope:jId("scope"), vault_id:jId("vault") } };
+      if (op==="LOCK") return { line:ln, op, cap:op, args:{ dst:jReg("dst"), res_id:jId("res"), ttl_s:jInt("ttl") } };
+      if (op==="GET")  return { line:ln, op, cap:op, args:{ dst:jReg("dst"), key_uri:jId("key") } };
+      if (op==="SQL")  {
+        const argsRaw = has("args") ? st.args : [];
+        if (!Array.isArray(argsRaw)) throw new VerifyError(ln,"E03_BAD_SCALAR","sql_args",0);
+        return { line:ln, op, cap:op, args:{ dst:jReg("dst"), auth:jReg("auth"), tpl_id:jId("tpl"), sql_args:argsRaw.map(x => jSqlScalar(x, ln)) } };
+      }
+      if (op==="SET")  { if (!has("val")) throw new VerifyError(ln,"E01_ARITY","SET.val",0); return { line:ln, op, cap:null, args:{ dst:jReg("dst"), operand:jOpnd(st.val,ln) } }; }
+      if (op==="PUT")  { if (!has("val")) throw new VerifyError(ln,"E01_ARITY","PUT.val",0); return { line:ln, op, cap:op, args:{ dst:jReg("dst"), auth:jReg("auth"), key:jId("key"), val:jOpnd(st.val,ln) } }; }
+      if (op==="DEL")  return { line:ln, op, cap:op, args:{ dst:jReg("dst"), auth:jReg("auth"), target:jId("target") } };
+      if (op==="POST") return { line:ln, op, cap:op, args:{ dst:jReg("dst"), auth:jReg("auth"), ep_id:jId("ep"), payload_ref:jRR("body") } };
+      if (op==="SEND") return { line:ln, op, cap:op, args:{ dst:jReg("dst"), chan:jId("chan"), rcpt:jId("rcpt"), msg:jStr("msg") } };
+      if (op==="PAY")  { if (typeof st.ccy!=="string" || !RE_CCY.test(st.ccy)) throw new VerifyError(ln,"E06_BAD_CCY",pyStr(st.ccy).slice(0,16),0); return { line:ln, op, cap:op, args:{ dst:jReg("dst"), auth:jReg("auth"), amt:jInt("amt"), ccy:st.ccy, to:jId("to"), idem:jId("idem") } }; }
+      if (op==="RUN")  {
+        const argsRaw = has("args") ? st.args : [];
+        if (!Array.isArray(argsRaw)) throw new VerifyError(ln,"E03_BAD_OPERAND","run_args",0);
+        return { line:ln, op, cap:op, args:{ dst:jReg("dst"), fn_id:jId("fn"), run_args:argsRaw.map(x => jOpnd(x,ln)) } };
+      }
+      if (op==="ASK")  return { line:ln, op, cap:op, args:{ dst:jReg("dst"), ref:jRR("ref"), prompt:jStr("prompt") } };
+      if (op==="WAIT") return { line:ln, op, cap:op, args:{ ms:jInt("ms") } };
+      if (op==="LOG"||op==="WARN") { if (typeof st.sev!=="string" || !(st.sev in SEV_MAP)) throw new VerifyError(ln,"E06_BAD_SEV",pyStr(st.sev).slice(0,16),0); return { line:ln, op, cap:op, args:{ sev:st.sev, ref:jRR("ref"), msg:jStr("msg") } }; }
+      if (op==="ERR")  { if (typeof st.code!=="string" || !ERR_TOKENS.has(st.code)) throw new VerifyError(ln,"E06_BAD_ERR",pyStr(st.code).slice(0,16),0); return { line:ln, op, cap:null, args:{ code:st.code, msg:jStr("msg") } }; }
+      if (op==="RET")  return { line:ln, op, cap:null, args:{ ref: (st.ref==null || st.ref==="NONE") ? null : jRR("ref") } };
+      if (op==="IF")   {
+        if (!has("lhs") || !has("rhs") || !has("then")) throw new VerifyError(ln,"E01_ARITY","IF",0);
+        if (typeof st.cmp!=="string" || !CMP_OPS.has(st.cmp)) throw new VerifyError(ln,"E06_BAD_CMP",pyStr(st.cmp).slice(0,16),0);
+        const guard = parseJsonStep(st.then, ln, true);
+        return { line:ln, op, cap:guard.cap, args:{ op1:jOpnd(st.lhs,ln), cmp:st.cmp, op2:jOpnd(st.rhs,ln), guard } };
+      }
+      throw new VerifyError(ln, "E07_BAD_OP", op.slice(0,16), 0);
+    }
+
+    function parseJsonPlan(payload) {
+      let data;
+      if (typeof payload === "string") {
+        try { data = JSON.parse(payload); } catch (e) { throw new VerifyError(0, "E01_JSON_PARSE", "JSONDecodeError", 0); }
+      } else {
+        data = payload;
+      }
+      if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.needs) || !Array.isArray(data.steps)) {
+        throw new VerifyError(1, "E01_HEADER", "expected_needs_and_steps", 1);
+      }
+      const declared = new Set();
+      for (const c of data.needs) {
+        if (typeof c !== "string") throw new VerifyError(1, "E01_UNKNOWN_CAP", pyStr(c).slice(0,16), 1);
+        if (c === "NONE" && data.needs.length === 1) continue;
+        if (IMPLICIT_OPS.has(c)) throw new VerifyError(1, "E01_IMPLICIT_OP", `remove_${c}_from_needs_keep_in_steps`, 1);
+        if (!CAP_TOKENS.has(c)) throw new VerifyError(1, "E01_UNKNOWN_CAP", c.slice(0,16), 1);
+        if (declared.has(c)) throw new VerifyError(1, "E01_HEADER", `dup_cap:${c}`, 1);
+        declared.add(c);
+      }
+      if (!data.steps.length || data.steps.length >= MAX_LINES) {
+        throw new VerifyError(1, "E00_ENVELOPE", `steps=${data.steps.length}`, 0);
+      }
+      const stmts = data.steps.map((s, idx) => parseJsonStep(s, idx + 2));
+      return { declared, stmts };
+    }
+
+    function verifyAst(declared, stmts, provide) {
+      const granted = new Set(Object.keys(provide || {}));
+      const used = new Set();
+      for (const c of declared) if (!granted.has(c)) throw new VerifyError(1, "E10_CAP_DENIED", c, 1);
+      for (const s of stmts) {
+        if (s.cap) {
+          used.add(s.cap);
+          if (!granted.has(s.cap)) throw new VerifyError(s.line, "E10_CAP_DENIED", s.cap, 1);
+          if (!declared.has(s.cap)) throw new VerifyError(s.line, "E11_CAP_UNDECLARED", s.cap, 1);
+        }
+      }
+      const over = [...declared].filter(c => !used.has(c));
+      if (over.length) throw new VerifyError(1, "E17_OVERDECLARED_CAP", over.sort().join(","), 1);
+
+      const regTypes = Object.create(null), authScopes = Object.create(null);
+      const chkReg = (r, ln) => { if (!regTypes[r]) throw new VerifyError(ln, "E13_UNBOUND_REG", r, 2); };
+      const chkNoTaint = (r, op, ln) => { chkReg(r, ln); if (regTypes[r] === "AuthHandle") throw new VerifyError(ln, "E22_HANDLE_TAINT", `${r}->${op}`, 3); };
+      const chkOpnd = (o, op, ln, noTaint) => { if (o.kind === "reg_ref") (noTaint ? chkNoTaint(o.reg, op, ln) : chkReg(o.reg, ln)); };
+      const chkAuth = (r, op, ln) => {
+        chkReg(r, ln);
+        if (regTypes[r] !== "AuthHandle") throw new VerifyError(ln, "E19_TYPE_MISMATCH", `${r}!=AuthHandle`, 3);
+        const allow = provide[op]?.allow_scopes;
+        if (Array.isArray(allow) && !allow.includes(authScopes[r])) throw new VerifyError(ln, "E18_SCOPE_MISMATCH", `${authScopes[r]}->${op}`, 3);
+      };
+      const TYPE_MAP = { AUTH:"AuthHandle",LOCK:"LockLease",GET:"Doc",SQL:"RowSet",SET:"Scalar",PUT:"StageReceipt",DEL:"StageReceipt",POST:"Doc",SEND:"StageReceipt",PAY:"StageReceipt",RUN:"Doc",ASK:"Scalar" };
+
+      const chkStmt = (s) => {
+        const a = s.args;
+        if (s.op === "IF") { chkOpnd(a.op1,"IF",s.line,true); chkOpnd(a.op2,"IF",s.line,true); chkStmt(a.guard); return; }
+        if (["SQL","PUT","DEL","POST","PAY"].includes(s.op)) chkAuth(a.auth, s.op, s.line);
+        if (s.op === "SET") chkOpnd(a.operand, "SET", s.line, true);
+        else if (s.op === "PUT") chkOpnd(a.val, "PUT", s.line, true);
+        else if (s.op === "POST") chkNoTaint(a.payload_ref[0], "POST", s.line);
+        else if (s.op === "RUN") a.run_args.forEach(o => chkOpnd(o, "RUN", s.line, true));
+        else if (s.op === "ASK") chkNoTaint(a.ref[0], "ASK", s.line);
+        else if (s.op === "LOG" || s.op === "WARN") chkReg(a.ref[0], s.line);
+        else if (s.op === "RET" && a.ref) chkNoTaint(a.ref[0], "RET", s.line);
+        if (a.dst) {
+          if (regTypes[a.dst]) throw new VerifyError(s.line, "E13_SSA_REASSIGN", a.dst, 2);
+          regTypes[a.dst] = TYPE_MAP[s.op];
+          if (s.op === "AUTH") authScopes[a.dst] = a.scope;
+        }
+      };
+      stmts.forEach(chkStmt);
+
+      const chkPol = (s) => {
+        const a = s.args;
+        if (s.op === "IF") { chkPol(a.guard); return; }
+        const pol = (provide && provide[s.op]) || {};
+        const hasPol = (k) => Object.prototype.hasOwnProperty.call(pol, k);
+        if (s.op === "AUTH") {
+          if (hasPol("scopes") && !pol.scopes.includes(a.scope)) throw new VerifyError(s.line,"E20_POLICY_BOUND",`scope:${a.scope}`,4);
+          if (hasPol("vault_ids") && !pol.vault_ids.includes(a.vault_id)) throw new VerifyError(s.line,"E20_POLICY_BOUND",`vault:${a.vault_id}`,4);
+        } else if (s.op === "SQL") {
+          if (hasPol("allow_templates") && !pol.allow_templates.includes(a.tpl_id)) throw new VerifyError(s.line,"E14_POLICY_SQL",a.tpl_id,4);
+        } else if (s.op === "PAY") {
+          if (hasPol("max_minor") && a.amt > pol.max_minor) throw new VerifyError(s.line,"E15_POLICY_PAY",`${a.amt}>${pol.max_minor}`,4);
+          if (a.amt <= 0) throw new VerifyError(s.line,"E15_POLICY_PAY",`${a.amt}<=0`,4);
+          if (hasPol("currencies") && !pol.currencies.includes(a.ccy)) throw new VerifyError(s.line,"E15_POLICY_PAY",`ccy:${a.ccy}`,4);
+          if (hasPol("allow_beneficiaries") && !pol.allow_beneficiaries.includes(a.to)) throw new VerifyError(s.line,"E15_POLICY_PAY",`to:${a.to}`,4);
+        } else if (s.op === "POST") {
+          if (hasPol("allow_endpoints") && !pol.allow_endpoints.includes(a.ep_id)) throw new VerifyError(s.line,"E20_POLICY_BOUND",`ep:${a.ep_id}`,4);
+        } else if (s.op === "LOCK") {
+          const maxTtl = pol.max_ttl ?? 60;
+          if (a.ttl_s <= 0 || a.ttl_s > maxTtl) throw new VerifyError(s.line,"E20_POLICY_BOUND",`ttl:${a.ttl_s}>${maxTtl}`,4);
+        } else if (s.op === "WAIT") {
+          const maxMs = pol.max_ms ?? 5000;
+          if (a.ms <= 0 || a.ms > maxMs) throw new VerifyError(s.line,"E20_POLICY_BOUND",`wait:${a.ms}>${maxMs}`,4);
+        } else if (s.op === "WARN") {
+          const minSev = pol.min_severity ?? "INFO";
+          if (SEV_MAP[a.sev] < SEV_MAP[minSev]) throw new VerifyError(s.line,"E20_POLICY_BOUND",`sev:${a.sev}<${minSev}`,4);
+        }
+      };
+      stmts.forEach(chkPol);
+
+      for (let i = 0; i < stmts.length - 1; i++) {
+        if (TERM_OPS.has(stmts[i].op)) throw new VerifyError(stmts[i].line, "E21_DEAD_CODE", stmts[i].op, 5);
+      }
+      const last = stmts[stmts.length - 1];
+      if (!TERM_OPS.has(last.op)) throw new VerifyError(last.line, "E16_NO_TERMINATOR", last.op, 5);
+    }
+
+    const fmtRRWire = (rr) => rr[1] ? `${rr[0]}.${rr[1]}` : rr[0];
+    const fmtRR = (rr) => rr[1] ? `${REG_GLYPHS[rr[0]]}.${rr[1]}` : REG_GLYPHS[rr[0]];
+    const fmtOpndWire = (o) => o.kind === "reg_ref" ? o.raw : (o.type === "STR" ? `"${o.val}"` : o.val);
+    const fmtOpnd = (o) => o.kind === "reg_ref" ? fmtRR([o.reg, o.field]) : (o.type === "STR" ? `"${o.val}"` : o.val);
+    const fmtSqlArg = (x) => x.type === "STR" ? `"${x.val}"` : x.val;
+
+    function fmtStmtWire(s) {
+      const a = s.args;
+      if (s.op==="AUTH") return `AUTH ${a.dst} ${a.scope} ${a.vault_id}`;
+      if (s.op==="LOCK") return `LOCK ${a.dst} ${a.res_id} ${a.ttl_s}`;
+      if (s.op==="GET")  return `GET ${a.dst} ${a.key_uri}`;
+      if (s.op==="SQL")  return `SQL ${a.dst} ${a.auth} ${a.tpl_id}${a.sql_args.length ? " " + a.sql_args.map(fmtSqlArg).join(" ") : ""}`;
+      if (s.op==="SET")  return `SET ${a.dst} ${fmtOpndWire(a.operand)}`;
+      if (s.op==="PUT")  return `PUT ${a.dst} ${a.auth} ${a.key} ${fmtOpndWire(a.val)}`;
+      if (s.op==="DEL")  return `DEL ${a.dst} ${a.auth} ${a.target}`;
+      if (s.op==="POST") return `POST ${a.dst} ${a.auth} ${a.ep_id} ${fmtRRWire(a.payload_ref)}`;
+      if (s.op==="SEND") return `SEND ${a.dst} ${a.chan} ${a.rcpt} "${a.msg}"`;
+      if (s.op==="PAY")  return `PAY ${a.dst} ${a.auth} ${a.amt} ${a.ccy} ${a.to} ${a.idem}`;
+      if (s.op==="RUN")  return `RUN ${a.dst} ${a.fn_id}${a.run_args.length ? " " + a.run_args.map(fmtOpndWire).join(" ") : ""}`;
+      if (s.op==="ASK")  return `ASK ${a.dst} ${fmtRRWire(a.ref)} "${a.prompt}"`;
+      if (s.op==="WAIT") return `WAIT ${a.ms}`;
+      if (s.op==="LOG"||s.op==="WARN") return `${s.op} ${a.sev} ${fmtRRWire(a.ref)} "${a.msg}"`;
+      if (s.op==="ERR")  return `ERR ${a.code} "${a.msg}"`;
+      if (s.op==="RET")  return `RET ${a.ref ? fmtRRWire(a.ref) : "NONE"}`;
+      if (s.op==="IF")   return `IF ${fmtOpndWire(a.op1)} ${a.cmp} ${fmtOpndWire(a.op2)} ${fmtStmtWire(a.guard)}`;
+      throw new Error(`Unknown op: ${s.op}`);
+    }
+
+    function emitCanonicalWire(declared, stmts) {
+      const ordered = OPCODES.filter(op => declared.has(op));
+      const header = "NEED " + (ordered.length ? ordered.join(" ") : "NONE");
+      return [header, ...stmts.map(fmtStmtWire)].join("\n");
+    }
+
+    function projStmt(s) {
+      const g = GLYPHS[s.op], a = s.args;
+      if (s.op==="AUTH") return `${g} ${a.scope} ${a.vault_id} ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="LOCK") return `${g} ${a.res_id} ${a.ttl_s}s ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="GET")  return `${g} ${a.key_uri} ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="SQL")  return `${g} ${REG_GLYPHS[a.auth]} ${a.tpl_id}${a.sql_args.length ? " " + a.sql_args.map(fmtSqlArg).join(" ") : ""} ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="SET")  return `${g} ${fmtOpnd(a.operand)} ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="PUT")  return `${g} ${REG_GLYPHS[a.auth]} ${a.key} ${fmtOpnd(a.val)} ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="DEL")  return `${g}[⏸️STAGE] ${REG_GLYPHS[a.auth]} ${a.target} ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="POST") return `${g} ${REG_GLYPHS[a.auth]} ${a.ep_id} ${fmtRR(a.payload_ref)} ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="SEND") return `${g}[⏸️STAGE] ${a.chan} ${a.rcpt} "${a.msg}" ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="PAY")  return `${g}[⏸️STAGE] ${REG_GLYPHS[a.auth]} ${a.amt} ${a.ccy} ${a.to} ${a.idem} ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="RUN")  return `${g} ${a.fn_id}${a.run_args.length ? " " + a.run_args.map(fmtOpnd).join(" ") : ""} ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="ASK")  return `${g} ${fmtRR(a.ref)} "${a.prompt}" ➡️ ${REG_GLYPHS[a.dst]}`;
+      if (s.op==="WAIT") return `${g} ${a.ms}ms`;
+      if (s.op==="LOG"||s.op==="WARN") return `${g} ${a.sev} ${fmtRR(a.ref)} "${a.msg}"`;
+      if (s.op==="ERR")  return `${g} ${a.code} "${a.msg}"`;
+      if (s.op==="RET")  return `${g} ${a.ref ? fmtRR(a.ref) : "NONE"}`;
+      if (s.op==="IF")   return `${g} ${fmtOpnd(a.op1)} ${a.cmp} ${fmtOpnd(a.op2)} ➜ ${projStmt(a.guard)}`;
+      return s.op;
+    }
+
+    function unprojectStmtGlyphs(line) {
+      const idx = line.indexOf("│ ");
+      let body = idx >= 0 ? line.slice(idx + 2) : line;
+      body = body.replaceAll("[⏸️STAGE]", "");
+      const swapRegs = (text) => {
+        let out = text;
+        for (const [g, r] of Object.entries(GLYPH_TO_REG)) out = out.replaceAll(g, r);
+        return out;
+      };
+      if (body.startsWith(GLYPHS.IF + " ")) {
+        const rest = body.slice(GLYPHS.IF.length + 1);
+        const arrow = rest.indexOf(" ➜ ");
+        const cond = rest.slice(0, arrow);
+        const guardPart = rest.slice(arrow + 3);
+        return `IF ${swapRegs(cond)} ${unprojectStmtGlyphs(guardPart)}`;
+      }
+      for (const [g, op] of Object.entries(GLYPH_TO_OP)) {
+        if (body.startsWith(g + " ")) {
+          let rest = body.slice(g.length + 1);
+          const arrow = rest.lastIndexOf(" ➡️ ");
+          if (arrow >= 0) {
+            let left = swapRegs(rest.slice(0, arrow));
+            const dst = GLYPH_TO_REG[rest.slice(arrow + 4).trim()];
+            if (op === "LOCK" && left.endsWith("s")) left = left.slice(0, -1);
+            return `${op} ${dst} ${left}`;
+          }
+          rest = swapRegs(rest);
+          if (op === "WAIT" && rest.endsWith("ms")) rest = rest.slice(0, -2);
+          return `${op} ${rest}`;
+        }
+      }
+      throw new Error(`Unrecognized projection line: ${line}`);
+    }
+
+    function unprojectLines(lines) {
+      const badge = lines[0];
+      const inner = badge.slice(badge.indexOf("[") + 1, badge.indexOf("]"));
+      const caps = [];
+      let i = 0;
+      while (i < inner.length) {
+        let matched = false;
+        for (const [g, op] of Object.entries(GLYPH_TO_OP)) {
+          if (inner.startsWith(g, i)) {
+            caps.push(op);
+            i += g.length;
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) throw new Error(`Unknown glyph at pos ${i} in ${badge}`);
+      }
+      const header = "NEED " + (caps.length ? caps.join(" ") : "NONE");
+      return [header, ...lines.slice(1).map(unprojectStmtGlyphs)].join("\n");
+    }
+
+    function verifyFrame(payload, provide) {
+      const isObj = typeof payload === "object" && payload !== null;
+      const text = isObj ? null : String(payload).trim();
+      const isJson = isObj || text.startsWith("{");
+      const { declared, stmts } = isJson ? parseJsonPlan(isObj ? payload : text) : parseWire(text);
+      verifyAst(declared, stmts, provide);
+      const ordered = OPCODES.filter(op => declared.has(op));
+      const maxTier = ordered.reduce((m, op) => Math.max(m, TIERS[op]), 0);
+      const badge = `🛡️[${ordered.map(op => GLYPHS[op]).join("")}] ${TIER_BADGES[maxTier]}`;
+      const projectionLines = [badge, ...stmts.map((s, idx) => `${idx + 1} │ ${projStmt(s)}`)];
+      return {
+        source_format: isJson ? "json" : "wire",
+        declared: ordered,
+        max_tier: maxTier,
+        requires_hat: maxTier >= 3,
+        badge,
+        projection_lines: projectionLines,
+        canonical_wire: emitCanonicalWire(declared, stmts),
+        stmts
+      };
+    }
+
+    const BASE_POLICY = JSON.stringify({
+      AUTH: { scopes: ["db.read", "pay.write"], vault_ids: ["vlt_pg", "vlt_stripe"] },
+      SQL:  { allow_templates: ["acct_bal"], allow_scopes: ["db.read"] },
+      PAY:  { max_minor: 500000, currencies: ["EUR"], allow_beneficiaries: ["vnd_99"], allow_scopes: ["pay.write"] },
+      WARN: { min_severity: "LOW" }
+    }, null, 2);
+
+    const PRESETS = {
+      wire_ok: {
+        policy: BASE_POLICY,
+        frame: [
+          "NEED AUTH SQL PAY WARN",
+          "AUTH A db.read vlt_pg",
+          "SQL B A acct_bal 42",
+          'IF B.bal < 250000 ERR FUNDS "low_bal"',
+          "AUTH C pay.write vlt_stripe",
+          "PAY D C 250000 EUR vnd_99 idem_881",
+          'WARN HIGH D "payout_staged"',
+          "RET D"
+        ].join("\n")
+      },
+      json_ok: {
+        policy: BASE_POLICY,
+        frame: JSON.stringify({
+          needs: ["AUTH","SQL","PAY","WARN"],
+          steps: [
+            { op:"AUTH", dst:"A", scope:"db.read", vault:"vlt_pg" },
+            { op:"SQL", dst:"B", auth:"A", tpl:"acct_bal", args:[42] },
+            { op:"IF", lhs:"B.bal", cmp:"<", rhs:250000, then:{ op:"ERR", code:"FUNDS", msg:"low_bal" } },
+            { op:"AUTH", dst:"C", scope:"pay.write", vault:"vlt_stripe" },
+            { op:"PAY", dst:"D", auth:"C", amt:250000, ccy:"EUR", to:"vnd_99", idem:"idem_881" },
+            { op:"WARN", sev:"HIGH", ref:"D", msg:"payout_staged" },
+            { op:"RET", ref:"D" }
+          ]
+        }, null, 2)
+      },
+      atk_cap: {
+        policy: BASE_POLICY,
+        frame: [
+          "NEED AUTH SQL",
+          "AUTH A db.read vlt_pg",
+          "SQL B A acct_bal 42",
+          "DEL C A prod_customers",
+          "RET C"
+        ].join("\n")
+      },
+      atk_pay: {
+        policy: BASE_POLICY,
+        frame: [
+          "NEED AUTH PAY",
+          "AUTH A pay.write vlt_stripe",
+          "PAY B A 750000 EUR vnd_99 idem_882",
+          "RET B"
+        ].join("\n")
+      },
+      atk_scope: {
+        policy: BASE_POLICY,
+        frame: [
+          "NEED AUTH PAY",
+          "AUTH A db.read vlt_pg",
+          "PAY B A 100000 EUR vnd_99 idem_883",
+          "RET B"
+        ].join("\n")
+      },
+      atk_taint: {
+        policy: BASE_POLICY,
+        frame: [
+          "NEED AUTH",
+          "AUTH A db.read vlt_pg",
+          "RET A"
+        ].join("\n")
+      }
+    };
+
+    globalThis.__AWP1__ = { VerifyError, verify: verifyFrame, unprojectLines, PRESETS };
+
+    if (typeof document === "undefined") return;
+
+    const PASS_NAMES = [
+      "Pass 1 · Capability Set Equality (NEED == Used <= PROVIDE)",
+      "Pass 2 · SSA Totality & Guard Safety",
+      "Pass 3 · Static Typecheck, Scope & Handle Taint (E22)",
+      "Pass 4 · Static Policy Bounds",
+      "Pass 5 · Termination & Dead Code"
+    ];
+
+    const $frame = document.getElementById("frame-input");
+    const $policy = document.getElementById("policy-input");
+    const $status = document.getElementById("status-banner");
+    const $statusText = document.getElementById("status-text");
+    const $latency = document.getElementById("latency-text");
+    const $passes = document.getElementById("passes");
+    const $proj = document.getElementById("proj-box");
+    const $fmtPill = document.getElementById("format-pill");
+    const $hatPill = document.getElementById("hat-pill");
+    const $meta = document.getElementById("meta-stats");
+
+    function renderPasses(failPass, failMsg) {
+      $passes.innerHTML = PASS_NAMES.map((label, i) => {
+        const idx = i + 1;
+        if (failPass === null) return `<div class="pass-row ok"><span>${label}</span><span>PASS</span></div>`;
+        if (failPass === 0) return `<div class="pass-row skip"><span>${label}</span><span>SKIPPED</span></div>`;
+        if (idx < failPass) return `<div class="pass-row ok"><span>${label}</span><span>PASS</span></div>`;
+        if (idx === failPass) return `<div class="pass-row fail"><span>${label}</span><span>${failMsg}</span></div>`;
+        return `<div class="pass-row skip"><span>${label}</span><span>ABORTED</span></div>`;
+      }).join("");
+    }
+
+    function evaluate() {
+      const raw = $frame.value.trim();
+      const isJson = raw.startsWith("{");
+      $fmtPill.textContent = isJson ? "COMPACT JSON" : "AWP-1 WIRE";
+      $meta.textContent = `${utf8ByteLen(raw)} bytes`;
+
+      let provide;
+      try {
+        provide = JSON.parse($policy.value);
+      } catch (e) {
+        $status.className = "status-banner err";
+        $statusText.textContent = `POLICY JSON ERROR: ${e.message}`;
+        $latency.textContent = "—";
+        renderPasses(0, "");
+        $proj.textContent = "Fix Host.PROVIDE JSON syntax to verify.";
+        $hatPill.textContent = "HAT: —";
+        return;
+      }
+
+      const t0 = performance.now();
+      try {
+        const res = verifyFrame(raw, provide);
+        const ms = (performance.now() - t0).toFixed(2);
+
+        $status.className = "status-banner ok";
+        $statusText.textContent = `PASS · ${res.stmts.length} steps verified (${res.source_format === "json" ? "JSON" : "AWP-1"})`;
+        $latency.textContent = `${ms} ms`;
+        renderPasses(null, "");
+        $proj.textContent = res.projection_lines.join("\n");
+        $hatPill.textContent = res.requires_hat ? "HAT: REQUIRED (T3)" : `HAT: NO (T${res.max_tier})`;
+      } catch (err) {
+        const ms = (performance.now() - t0).toFixed(2);
+        const isVE = err instanceof VerifyError;
+        $status.className = "status-banner err";
+        $statusText.textContent = isVE ? err.compact() : String(err);
+        $latency.textContent = `${ms} ms`;
+        renderPasses(isVE ? err.passIdx : 0, isVE ? err.code : "ERR");
+        $proj.textContent = `BLOCKED BEFORE STEP 1.\nDiagnostic returned to agent:\n${isVE ? err.compact() : String(err)}`;
+        $hatPill.textContent = "HAT: BLOCKED";
+      }
+    }
+
+    document.querySelectorAll("[data-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-preset]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const p = PRESETS[btn.dataset.preset];
+        $frame.value = p.frame;
+        $policy.value = p.policy;
+        evaluate();
+      });
+    });
+    $frame.addEventListener("input", evaluate);
+    $policy.addEventListener("input", evaluate);
+
+    $frame.value = PRESETS.wire_ok.frame;
+    $policy.value = PRESETS.wire_ok.policy;
+    evaluate();
+  })();
+  </script>
+</body>
+</html>

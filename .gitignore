@@ -1,0 +1,29 @@
+# Secrets & environment files (hard-blocked)
+.env
+.env.*
+*.pem
+*.key
+*secret*
+!.agents/scripts/secret_guard.py
+*credentials*.json
+!tests/vectors.json
+
+# Python build & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

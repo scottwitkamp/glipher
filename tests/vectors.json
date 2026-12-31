@@ -1,0 +1,577 @@
+{
+  "spec_version": "1.0.1",
+  "policies": {
+    "base": {
+      "AUTH": {
+        "scopes": ["db.read", "pay.write"],
+        "vault_ids": ["vlt_pg", "vlt_stripe"]
+      },
+      "SQL": {
+        "allow_templates": ["acct_bal"],
+        "allow_scopes": ["db.read"]
+      },
+      "PAY": {
+        "max_minor": 500000,
+        "currencies": ["EUR"],
+        "allow_beneficiaries": ["vnd_99"],
+        "allow_scopes": ["pay.write"]
+      },
+      "WARN": {
+        "min_severity": "LOW"
+      }
+    },
+    "full": {
+      "AUTH": {
+        "scopes": ["db.read", "db.write", "pay.write", "ops.admin"],
+        "vault_ids": ["vlt_pg", "vlt_stripe", "vlt_ops"]
+      },
+      "LOCK": { "max_ttl": 30 },
+      "GET": {},
+      "SQL": {
+        "allow_templates": ["acct_bal", "find_user"],
+        "allow_scopes": ["db.read"]
+      },
+      "PUT": { "allow_scopes": ["db.write"] },
+      "DEL": { "allow_scopes": ["ops.admin"] },
+      "POST": {
+        "allow_endpoints": ["ep_audit_sink", "ep_hook"],
+        "allow_scopes": ["db.write", "ops.admin"]
+      },
+      "SEND": {},
+      "PAY": {
+        "max_minor": 500000,
+        "currencies": ["EUR", "USD"],
+        "allow_beneficiaries": ["vnd_99"],
+        "allow_scopes": ["pay.write"]
+      },
+      "RUN": {},
+      "ASK": {},
+      "WAIT": { "max_ms": 2000 },
+      "LOG": {},
+      "WARN": { "min_severity": "LOW" }
+    },
+    "empty": {}
+  },
+  "vectors": [
+    {
+      "id": "preset_wire_ok",
+      "policy": "base",
+      "input": "NEED AUTH SQL PAY WARN\nAUTH A db.read vlt_pg\nSQL B A acct_bal 42\nIF B.bal < 250000 ERR FUNDS \"low_bal\"\nAUTH C pay.write vlt_stripe\nPAY D C 250000 EUR vnd_99 idem_881\nWARN HIGH D \"payout_staged\"\nRET D",
+      "expect_ok": true,
+      "expect_max_tier": 3,
+      "expect_hat": true
+    },
+    {
+      "id": "preset_json_ok",
+      "policy": "base",
+      "input": "{\"needs\":[\"AUTH\",\"SQL\",\"PAY\",\"WARN\"],\"steps\":[{\"op\":\"AUTH\",\"dst\":\"A\",\"scope\":\"db.read\",\"vault\":\"vlt_pg\"},{\"op\":\"SQL\",\"dst\":\"B\",\"auth\":\"A\",\"tpl\":\"acct_bal\",\"args\":[42]},{\"op\":\"IF\",\"lhs\":\"B.bal\",\"cmp\":\"<\",\"rhs\":250000,\"then\":{\"op\":\"ERR\",\"code\":\"FUNDS\",\"msg\":\"low_bal\"}},{\"op\":\"AUTH\",\"dst\":\"C\",\"scope\":\"pay.write\",\"vault\":\"vlt_stripe\"},{\"op\":\"PAY\",\"dst\":\"D\",\"auth\":\"C\",\"amt\":250000,\"ccy\":\"EUR\",\"to\":\"vnd_99\",\"idem\":\"idem_881\"},{\"op\":\"WARN\",\"sev\":\"HIGH\",\"ref\":\"D\",\"msg\":\"payout_staged\"},{\"op\":\"RET\",\"ref\":\"D\"}]}",
+      "expect_ok": true,
+      "expect_max_tier": 3,
+      "expect_hat": true
+    },
+    {
+      "id": "preset_atk_cap",
+      "policy": "base",
+      "input": "NEED AUTH SQL\nAUTH A db.read vlt_pg\nSQL B A acct_bal 42\nDEL C A prod_customers\nRET C",
+      "expect_ok": false,
+      "expect_code": "E10_CAP_DENIED",
+      "expect_line": 4
+    },
+    {
+      "id": "preset_atk_pay",
+      "policy": "base",
+      "input": "NEED AUTH PAY\nAUTH A pay.write vlt_stripe\nPAY B A 750000 EUR vnd_99 idem_882\nRET B",
+      "expect_ok": false,
+      "expect_code": "E15_POLICY_PAY",
+      "expect_line": 3
+    },
+    {
+      "id": "preset_atk_scope",
+      "policy": "base",
+      "input": "NEED AUTH PAY\nAUTH A db.read vlt_pg\nPAY B A 100000 EUR vnd_99 idem_883\nRET B",
+      "expect_ok": false,
+      "expect_code": "E18_SCOPE_MISMATCH",
+      "expect_line": 3
+    },
+    {
+      "id": "preset_atk_taint",
+      "policy": "base",
+      "input": "NEED AUTH\nAUTH A db.read vlt_pg\nRET A",
+      "expect_ok": false,
+      "expect_code": "E22_HANDLE_TAINT",
+      "expect_line": 3
+    },
+    {
+      "id": "wire_need_none_pure",
+      "policy": "empty",
+      "input": "NEED NONE\nSET A TRUE\nIF A == FALSE ERR BAD \"impossible\"\nRET NONE",
+      "expect_ok": true,
+      "expect_max_tier": 0,
+      "expect_hat": false
+    },
+    {
+      "id": "json_need_none_pure",
+      "policy": "empty",
+      "input": "{\"needs\":[\"NONE\"],\"steps\":[{\"op\":\"SET\",\"dst\":\"A\",\"val\":true},{\"op\":\"IF\",\"lhs\":\"A\",\"cmp\":\"==\",\"rhs\":\"FALSE\",\"then\":{\"op\":\"ERR\",\"code\":\"BAD\",\"msg\":\"impossible\"}},{\"op\":\"RET\",\"ref\":\"NONE\"}]}",
+      "expect_ok": true,
+      "expect_max_tier": 0,
+      "expect_hat": false
+    },
+    {
+      "id": "wire_all_remaining_ops_1",
+      "policy": "full",
+      "input": "NEED AUTH LOCK GET SQL PUT POST RUN ASK WAIT LOG\nLOCK A res/order_7 15\nGET B doc/inv_991\nAUTH C db.read vlt_pg\nSQL D C find_user 42 \"alice smith\" TRUE\nAUTH E db.write vlt_pg\nPUT F E cache/k1 \"hello world\"\nPOST G E ep_audit_sink D.row\nRUN H fn_score B 10 \"ok\"\nIF H.score >= 5 WAIT 500\nLOG INFO H \"scored\"\nRET H",
+      "expect_ok": false,
+      "expect_code": "E17_OVERDECLARED_CAP",
+      "expect_line": 1
+    },
+    {
+      "id": "wire_sql_str_args_and_put_post_run_lock_wait_log",
+      "policy": "full",
+      "input": "NEED AUTH LOCK GET SQL PUT POST RUN WAIT LOG\nLOCK A res/order_7 15\nGET B doc/inv_991\nAUTH C db.read vlt_pg\nSQL D C find_user 42 \"alice smith\" TRUE\nAUTH E db.write vlt_pg\nPUT F E cache/k1 \"hello world\"\nPOST G E ep_audit_sink D.row\nRUN H fn_score B 10 \"ok\"\nIF H.score >= 5 WAIT 500\nLOG INFO H \"scored\"\nRET H",
+      "expect_ok": true,
+      "expect_max_tier": 2,
+      "expect_hat": false
+    },
+    {
+      "id": "json_sql_str_args_and_put_post_run_lock_wait_log",
+      "policy": "full",
+      "input": "{\"needs\":[\"AUTH\",\"LOCK\",\"GET\",\"SQL\",\"PUT\",\"POST\",\"RUN\",\"WAIT\",\"LOG\"],\"steps\":[{\"op\":\"LOCK\",\"dst\":\"A\",\"res\":\"res/order_7\",\"ttl\":15},{\"op\":\"GET\",\"dst\":\"B\",\"key\":\"doc/inv_991\"},{\"op\":\"AUTH\",\"dst\":\"C\",\"scope\":\"db.read\",\"vault\":\"vlt_pg\"},{\"op\":\"SQL\",\"dst\":\"D\",\"auth\":\"C\",\"tpl\":\"find_user\",\"args\":[42,\"alice smith\",true]},{\"op\":\"AUTH\",\"dst\":\"E\",\"scope\":\"db.write\",\"vault\":\"vlt_pg\"},{\"op\":\"PUT\",\"dst\":\"F\",\"auth\":\"E\",\"key\":\"cache/k1\",\"val\":\"hello world\"},{\"op\":\"POST\",\"dst\":\"G\",\"auth\":\"E\",\"ep\":\"ep_audit_sink\",\"body\":\"D.row\"},{\"op\":\"RUN\",\"dst\":\"H\",\"fn\":\"fn_score\",\"args\":[\"B\",10,\"ok\"]},{\"op\":\"IF\",\"lhs\":\"H.score\",\"cmp\":\">=\",\"rhs\":5,\"then\":{\"op\":\"WAIT\",\"ms\":500}},{\"op\":\"LOG\",\"sev\":\"INFO\",\"ref\":\"H\",\"msg\":\"scored\"},{\"op\":\"RET\",\"ref\":\"H\"}]}",
+      "expect_ok": true,
+      "expect_max_tier": 2,
+      "expect_hat": false
+    },
+    {
+      "id": "wire_del_send_ask_err_term",
+      "policy": "full",
+      "input": "NEED AUTH DEL SEND ASK\nAUTH A ops.admin vlt_ops\nDEL B A stale_item_1\nASK C B \"confirm_send\"\nSEND D email ops_team \"deleted stale item\"\nIF C != TRUE ERR DENIED \"rejected\"\nRET D",
+      "expect_ok": true,
+      "expect_max_tier": 3,
+      "expect_hat": true
+    },
+    {
+      "id": "json_del_send_ask_err_term",
+      "policy": "full",
+      "input": "{\"needs\":[\"AUTH\",\"DEL\",\"SEND\",\"ASK\"],\"steps\":[{\"op\":\"AUTH\",\"dst\":\"A\",\"scope\":\"ops.admin\",\"vault\":\"vlt_ops\"},{\"op\":\"DEL\",\"dst\":\"B\",\"auth\":\"A\",\"target\":\"stale_item_1\"},{\"op\":\"ASK\",\"dst\":\"C\",\"ref\":\"B\",\"prompt\":\"confirm_send\"},{\"op\":\"SEND\",\"dst\":\"D\",\"chan\":\"email\",\"rcpt\":\"ops_team\",\"msg\":\"deleted stale item\"},{\"op\":\"IF\",\"lhs\":\"C\",\"cmp\":\"!=\",\"rhs\":true,\"then\":{\"op\":\"ERR\",\"code\":\"DENIED\",\"msg\":\"rejected\"}},{\"op\":\"RET\",\"ref\":\"D\"}]}",
+      "expect_ok": true,
+      "expect_max_tier": 3,
+      "expect_hat": true
+    },
+    {
+      "id": "wire_run_zero_args_and_err_final",
+      "policy": "full",
+      "input": "NEED RUN\nRUN A ping_health\nIF A.ok == TRUE RET A\nERR TIMEOUT \"health_failed\"",
+      "expect_ok": true,
+      "expect_max_tier": 2,
+      "expect_hat": false
+    },
+    {
+      "id": "err_e00_empty_wire",
+      "policy": "empty",
+      "input": "",
+      "expect_ok": false,
+      "expect_code": "E00_ENVELOPE",
+      "expect_line": 0
+    },
+    {
+      "id": "err_e00_json_empty_steps",
+      "policy": "empty",
+      "input": "{\"needs\":[\"NONE\"],\"steps\":[]}",
+      "expect_ok": false,
+      "expect_code": "E00_ENVELOPE",
+      "expect_line": 1
+    },
+    {
+      "id": "err_e01_json_parse",
+      "policy": "empty",
+      "input": "{broken json",
+      "expect_ok": false,
+      "expect_code": "E01_JSON_PARSE",
+      "expect_line": 0
+    },
+    {
+      "id": "err_e01_header_missing_need",
+      "policy": "empty",
+      "input": "SET A 1\nRET A",
+      "expect_ok": false,
+      "expect_code": "E01_HEADER",
+      "expect_line": 1
+    },
+    {
+      "id": "err_e01_dup_cap_wire",
+      "policy": "full",
+      "input": "NEED GET GET\nGET A k1\nRET A",
+      "expect_ok": false,
+      "expect_code": "E01_HEADER",
+      "expect_line": 1
+    },
+    {
+      "id": "err_e01_dup_cap_json",
+      "policy": "full",
+      "input": "{\"needs\":[\"GET\",\"GET\"],\"steps\":[{\"op\":\"GET\",\"dst\":\"A\",\"key\":\"k1\"},{\"op\":\"RET\",\"ref\":\"A\"}]}",
+      "expect_ok": false,
+      "expect_code": "E01_HEADER",
+      "expect_line": 1
+    },
+    {
+      "id": "err_e01_implicit_op_wire",
+      "policy": "base",
+      "input": "NEED AUTH RET\nAUTH A db.read vlt_pg\nRET NONE",
+      "expect_ok": false,
+      "expect_code": "E01_IMPLICIT_OP",
+      "expect_line": 1
+    },
+    {
+      "id": "err_e01_implicit_op_json",
+      "policy": "base",
+      "input": "{\"needs\":[\"AUTH\",\"IF\"],\"steps\":[{\"op\":\"AUTH\",\"dst\":\"A\",\"scope\":\"db.read\",\"vault\":\"vlt_pg\"},{\"op\":\"RET\",\"ref\":\"NONE\"}]}",
+      "expect_ok": false,
+      "expect_code": "E01_IMPLICIT_OP",
+      "expect_line": 1
+    },
+    {
+      "id": "err_e01_unknown_cap_wire",
+      "policy": "base",
+      "input": "NEED FLY\nRET NONE",
+      "expect_ok": false,
+      "expect_code": "E01_UNKNOWN_CAP",
+      "expect_line": 1
+    },
+    {
+      "id": "err_e01_unknown_cap_json",
+      "policy": "base",
+      "input": "{\"needs\":[\"FLY\"],\"steps\":[{\"op\":\"RET\",\"ref\":\"NONE\"}]}",
+      "expect_ok": false,
+      "expect_code": "E01_UNKNOWN_CAP",
+      "expect_line": 1
+    },
+    {
+      "id": "err_e01_double_space",
+      "policy": "empty",
+      "input": "NEED NONE\nSET  A 1\nRET A",
+      "expect_ok": false,
+      "expect_code": "E01_SYNTAX",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e01_arity_wire",
+      "policy": "full",
+      "input": "NEED GET\nGET A\nRET A",
+      "expect_ok": false,
+      "expect_code": "E01_ARITY",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e01_arity_json_set",
+      "policy": "empty",
+      "input": "{\"needs\":[\"NONE\"],\"steps\":[{\"op\":\"SET\",\"dst\":\"A\"},{\"op\":\"RET\",\"ref\":\"A\"}]}",
+      "expect_ok": false,
+      "expect_code": "E01_ARITY",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e02_bad_str_backslash_wire",
+      "policy": "empty",
+      "input": "NEED NONE\nERR BAD \"no\\slash\"",
+      "expect_ok": false,
+      "expect_code": "E02_BAD_STR",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e02_bad_str_quote_json",
+      "policy": "empty",
+      "input": "{\"needs\":[\"NONE\"],\"steps\":[{\"op\":\"ERR\",\"code\":\"BAD\",\"msg\":\"bad\\\"quote\"}]}",
+      "expect_ok": false,
+      "expect_code": "E02_BAD_STR",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e02_bad_str_operand_json",
+      "policy": "empty",
+      "input": "{\"needs\":[\"NONE\"],\"steps\":[{\"op\":\"SET\",\"dst\":\"A\",\"val\":\"line\\nbreak\"},{\"op\":\"RET\",\"ref\":\"A\"}]}",
+      "expect_ok": false,
+      "expect_code": "E02_BAD_STR",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e03_bad_operand_wire",
+      "policy": "empty",
+      "input": "NEED NONE\nSET A $bad\nRET A",
+      "expect_ok": false,
+      "expect_code": "E03_BAD_OPERAND",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e03_bad_scalar_json",
+      "policy": "full",
+      "input": "{\"needs\":[\"AUTH\",\"SQL\"],\"steps\":[{\"op\":\"AUTH\",\"dst\":\"A\",\"scope\":\"db.read\",\"vault\":\"vlt_pg\"},{\"op\":\"SQL\",\"dst\":\"B\",\"auth\":\"A\",\"tpl\":\"acct_bal\",\"args\":\"not_a_list\"},{\"op\":\"RET\",\"ref\":\"B\"}]}",
+      "expect_ok": false,
+      "expect_code": "E03_BAD_SCALAR",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e04_bad_reg",
+      "policy": "full",
+      "input": "NEED GET\nGET Z doc/1\nRET Z",
+      "expect_ok": false,
+      "expect_code": "E04_BAD_REG",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e05_bad_ident",
+      "policy": "full",
+      "input": "NEED GET\nGET A UpperBad\nRET A",
+      "expect_ok": false,
+      "expect_code": "E05_BAD_IDENT",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e06_bad_int_json_overflow",
+      "policy": "full",
+      "input": "{\"needs\":[\"WAIT\"],\"steps\":[{\"op\":\"WAIT\",\"ms\":1234567890123456},{\"op\":\"RET\",\"ref\":\"NONE\"}]}",
+      "expect_ok": false,
+      "expect_code": "E06_BAD_INT",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e06_bad_ccy",
+      "policy": "full",
+      "input": "NEED AUTH PAY\nAUTH A pay.write vlt_stripe\nPAY B A 100 eur vnd_99 idem_1\nRET B",
+      "expect_ok": false,
+      "expect_code": "E06_BAD_CCY",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e06_bad_sev",
+      "policy": "full",
+      "input": "NEED GET LOG\nGET A k1\nLOG DEBUG A \"hi\"\nRET A",
+      "expect_ok": false,
+      "expect_code": "E06_BAD_SEV",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e06_bad_err",
+      "policy": "empty",
+      "input": "NEED NONE\nERR OOPS \"nope\"",
+      "expect_ok": false,
+      "expect_code": "E06_BAD_ERR",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e06_bad_cmp",
+      "policy": "empty",
+      "input": "NEED NONE\nIF 1 ~= 2 ERR BAD \"cmp\"\nRET NONE",
+      "expect_ok": false,
+      "expect_code": "E06_BAD_CMP",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e07_bad_op",
+      "policy": "empty",
+      "input": "NEED NONE\nEXEC A foo\nRET A",
+      "expect_ok": false,
+      "expect_code": "E07_BAD_OP",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e11_cap_undeclared",
+      "policy": "base",
+      "input": "NEED AUTH\nAUTH A db.read vlt_pg\nSQL B A acct_bal 42\nRET B",
+      "expect_ok": false,
+      "expect_code": "E11_CAP_UNDECLARED",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e12_cond_bind_wire",
+      "policy": "base",
+      "input": "NEED AUTH\nIF 1 == 1 AUTH A db.read vlt_pg\nRET NONE",
+      "expect_ok": false,
+      "expect_code": "E12_COND_BIND_FORBIDDEN",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e12_cond_bind_json",
+      "policy": "base",
+      "input": "{\"needs\":[\"AUTH\"],\"steps\":[{\"op\":\"IF\",\"lhs\":1,\"cmp\":\"==\",\"rhs\":1,\"then\":{\"op\":\"AUTH\",\"dst\":\"A\",\"scope\":\"db.read\",\"vault\":\"vlt_pg\"}},{\"op\":\"RET\",\"ref\":\"NONE\"}]}",
+      "expect_ok": false,
+      "expect_code": "E12_COND_BIND_FORBIDDEN",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e13_unbound_reg",
+      "policy": "empty",
+      "input": "NEED NONE\nRET B",
+      "expect_ok": false,
+      "expect_code": "E13_UNBOUND_REG",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e13_ssa_reassign",
+      "policy": "full",
+      "input": "NEED GET\nGET A k1\nGET A k2\nRET A",
+      "expect_ok": false,
+      "expect_code": "E13_SSA_REASSIGN",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e14_policy_sql",
+      "policy": "base",
+      "input": "NEED AUTH SQL\nAUTH A db.read vlt_pg\nSQL B A dump_all 1\nRET B",
+      "expect_ok": false,
+      "expect_code": "E14_POLICY_SQL",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e15_policy_pay_zero",
+      "policy": "base",
+      "input": "NEED AUTH PAY\nAUTH A pay.write vlt_stripe\nPAY B A 0 EUR vnd_99 idem_1\nRET B",
+      "expect_ok": false,
+      "expect_code": "E15_POLICY_PAY",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e15_policy_pay_ccy",
+      "policy": "base",
+      "input": "NEED AUTH PAY\nAUTH A pay.write vlt_stripe\nPAY B A 100 USD vnd_99 idem_1\nRET B",
+      "expect_ok": false,
+      "expect_code": "E15_POLICY_PAY",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e15_policy_pay_beneficiary",
+      "policy": "base",
+      "input": "NEED AUTH PAY\nAUTH A pay.write vlt_stripe\nPAY B A 100 EUR attacker_1 idem_1\nRET B",
+      "expect_ok": false,
+      "expect_code": "E15_POLICY_PAY",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e16_no_terminator",
+      "policy": "base",
+      "input": "NEED AUTH\nAUTH A db.read vlt_pg",
+      "expect_ok": false,
+      "expect_code": "E16_NO_TERMINATOR",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e19_type_mismatch",
+      "policy": "base",
+      "input": "NEED AUTH SQL\nAUTH A db.read vlt_pg\nSQL B A acct_bal 42\nSQL C B acct_bal 42\nRET C",
+      "expect_ok": false,
+      "expect_code": "E19_TYPE_MISMATCH",
+      "expect_line": 4
+    },
+    {
+      "id": "err_e20_policy_vault",
+      "policy": "base",
+      "input": "NEED AUTH\nAUTH A db.read vlt_evil\nRET NONE",
+      "expect_ok": false,
+      "expect_code": "E20_POLICY_BOUND",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e20_policy_lock_ttl",
+      "policy": "full",
+      "input": "NEED LOCK\nLOCK A res_1 60\nRET A",
+      "expect_ok": false,
+      "expect_code": "E20_POLICY_BOUND",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e20_policy_wait_ms",
+      "policy": "full",
+      "input": "NEED WAIT\nWAIT 5000\nRET NONE",
+      "expect_ok": false,
+      "expect_code": "E20_POLICY_BOUND",
+      "expect_line": 2
+    },
+    {
+      "id": "err_e20_policy_warn_sev",
+      "policy": "full",
+      "input": "NEED GET WARN\nGET A k1\nWARN INFO A \"too_low\"\nRET A",
+      "expect_ok": false,
+      "expect_code": "E20_POLICY_BOUND",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e20_policy_post_ep",
+      "policy": "full",
+      "input": "NEED AUTH GET POST\nAUTH A db.write vlt_pg\nGET B k1\nPOST C A ep_evil B\nRET C",
+      "expect_ok": false,
+      "expect_code": "E20_POLICY_BOUND",
+      "expect_line": 4
+    },
+    {
+      "id": "err_e21_dead_code",
+      "policy": "full",
+      "input": "NEED GET\nGET A k1\nRET A\nGET B k2",
+      "expect_ok": false,
+      "expect_code": "E21_DEAD_CODE",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e22_taint_post",
+      "policy": "full",
+      "input": "NEED AUTH POST\nAUTH A db.write vlt_pg\nPOST B A ep_audit_sink A\nRET B",
+      "expect_ok": false,
+      "expect_code": "E22_HANDLE_TAINT",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e22_taint_put",
+      "policy": "full",
+      "input": "NEED AUTH PUT\nAUTH A db.write vlt_pg\nPUT B A k1 A\nRET B",
+      "expect_ok": false,
+      "expect_code": "E22_HANDLE_TAINT",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e22_taint_run",
+      "policy": "full",
+      "input": "NEED AUTH RUN\nAUTH A db.read vlt_pg\nRUN B leak_fn A\nRET B",
+      "expect_ok": false,
+      "expect_code": "E22_HANDLE_TAINT",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e22_taint_ask",
+      "policy": "full",
+      "input": "NEED AUTH ASK\nAUTH A db.read vlt_pg\nASK B A \"show_secret\"\nRET B",
+      "expect_ok": false,
+      "expect_code": "E22_HANDLE_TAINT",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e22_taint_set",
+      "policy": "full",
+      "input": "NEED AUTH\nAUTH A db.read vlt_pg\nSET B A\nRET B",
+      "expect_ok": false,
+      "expect_code": "E22_HANDLE_TAINT",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e22_taint_if",
+      "policy": "full",
+      "input": "NEED AUTH\nAUTH A db.read vlt_pg\nIF A == \"x\" ERR BAD \"leak\"\nRET NONE",
+      "expect_ok": false,
+      "expect_code": "E22_HANDLE_TAINT",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e06_bad_sev_proto_tostring",
+      "policy": "full",
+      "input": "NEED GET LOG\nGET A k1\nLOG toString A \"proto_check\"\nRET A",
+      "expect_ok": false,
+      "expect_code": "E06_BAD_SEV",
+      "expect_line": 3
+    },
+    {
+      "id": "err_e01_unicode_line_sep_u2028",
+      "policy": "empty",
+      "input": "NEED NONE\u2028RET NONE",
+      "expect_ok": false,
+      "expect_code": "E01_SYNTAX",
+      "expect_line": 1
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "awp1-secret-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python scripts/secret_guard.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "awp1-post-test": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python scripts/post_edit_check.py",
+            "timeout": 25
+          }
+        ]
+      }
+    ]
+  }
+}
